@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { User } from "@supabase/supabase-js";
 import { supabase } from "../../lib/supabase";
 import { useRouter, usePathname } from "next/navigation";
@@ -36,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const activeId = useRef<string | undefined>(undefined);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -47,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq("id", userId)
         .single();
 
+      if (activeId.current !== userId) return;
       if (error) {
         console.error("Error fetching user profile:", error.message);
         setProfile(null);
@@ -54,6 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(data as Profile);
       }
     } catch (err) {
+      if (activeId.current !== userId) return;
       console.error("Failed to fetch profile:", err);
       setProfile(null);
     }
@@ -74,38 +77,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    // Check active session on mount
-    const initializeAuth = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session) {
-          setUser(session.user);
-          await fetchProfile(session.user.id);
-        }
-      } catch (err) {
-        console.error("Error checking active session:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    initializeAuth();
-
-    // Listen for auth state changes
+    // The SDK sends INITIAL_SESSION on mount, followed by account changes.
+    let timer: ReturnType<typeof setTimeout>;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (session) {
-          setUser(session.user);
-          await fetchProfile(session.user.id);
-        } else {
-          setUser(null);
+      (_event, session) => {
+        clearTimeout(timer);
+        const id = session?.user.id;
+        if (activeId.current !== id) {
           setProfile(null);
+          setLoading(Boolean(id));
         }
-        setLoading(false);
+        activeId.current = id;
+        setUser(session?.user ?? null);
+        if (!id) {
+          setLoading(false);
+          return;
+        }
+        // Wait for the SDK's auth lock to be released before querying the profile.
+        timer = setTimeout(() => {
+          void fetchProfile(id).finally(() => {
+            if (activeId.current === id) setLoading(false);
+          });
+        }, 0);
       }
     );
-
     return () => {
+      clearTimeout(timer);
+      activeId.current = undefined;
       subscription.unsubscribe();
     };
   }, []);

@@ -5,6 +5,9 @@ import { SITE } from "../constants/site";
 import { AuthProvider } from "../components/providers/AuthProvider";
 import "./globals.css";
 
+// Per-response script nonces require dynamic rendering.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: SITE.name,
   description: SITE.description,

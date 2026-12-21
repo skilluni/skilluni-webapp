@@ -5,6 +5,9 @@ import type { DbCourse, DbChapter, DbLecture } from "../../lib/db";
 
 export default function AdminDashboard() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [adminEmail, setAdminEmail] = useState("");
+  const [mfa, setMfa] = useState<{ setupKey?: string } | null>(null);
+  const [code, setCode] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -290,12 +293,18 @@ export default function AdminDashboard() {
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: passwordInput }),
+        body: JSON.stringify(mfa ? { code } : { email: adminEmail, password: passwordInput }),
       });
 
       const data = await res.json();
 
-      if (res.ok && data.success) {
+      if (res.ok && data.requiresMfa) {
+        setMfa({ setupKey: data.setupKey });
+        setPasswordInput("");
+      } else if (res.ok && data.success) {
+        setMfa(null);
+        setCode("");
+        setPasswordInput("");
         setIsAuthenticated(true);
         fetchCourses();
       } else {
@@ -326,7 +335,8 @@ export default function AdminDashboard() {
         setPasswordInput("");
         showToast("Signed out successfully", "success");
       } else {
-        showToast("Failed to sign out.", "error");
+        setIsAuthenticated(false);
+        setLoginError("Signed out locally. Server revocation could not be verified.");
       }
     } catch (e) {
       console.error(e);
@@ -613,11 +623,24 @@ export default function AdminDashboard() {
               SkillUni Workspace Lock
             </h1>
             <p className="text-xs text-[#999999]">
-              Please enter the administrator password to unlock the Course management console.
+              {mfa ? "Enter the six-digit code from your authenticator app." : "Sign in with your administrator account."}
             </p>
           </div>
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
+            {mfa ? (
+              <>
+                {mfa.setupKey && <p className="text-sm break-all">Add SkillUni to your authenticator using this setup key <code className="block mt-2 select-all">{mfa.setupKey}</code></p>}
+                <input required autoFocus aria-label="Authenticator code" inputMode="numeric" autoComplete="one-time-code"
+                  pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value)}
+                  className="w-full bg-[#1c1c1c] px-4 py-3 rounded-xl text-sm" />
+                <button type="button" className="text-xs underline" onClick={() => { setMfa(null); setCode(""); setLoginError(null); }}>Start over</button>
+              </>
+            ) : (
+              <>
+                <input required type="email" autoComplete="username" placeholder="Admin email" aria-label="Admin email"
+                  value={adminEmail} onChange={e => setAdminEmail(e.target.value)}
+                  className="w-full bg-[#1c1c1c] px-4 py-3 rounded-xl text-sm" />
             <div className="space-y-1.5">
               <label className="text-[10px] uppercase tracking-wider text-[#999999] font-bold">Admin Password</label>
               <input
@@ -627,9 +650,11 @@ export default function AdminDashboard() {
                 onChange={(e) => setPasswordInput(e.target.value)}
                 className="w-full bg-[#1c1c1c] text-white px-4 py-3 rounded-xl border border-[#262626] text-sm focus:outline-none focus:border-[#0099ff] focus:ring-1 focus:ring-[#0099ff]/15 transition font-mono"
                 placeholder="••••••••••••"
-                autoFocus
+                autoComplete="current-password"
               />
             </div>
+              </>
+            )}
 
             {loginError && (
               <p className="text-xs text-[#ff5577] bg-[#ff5577]/10 border border-[#ff5577]/20 py-2 px-3 rounded-lg flex items-center gap-2 font-medium">
@@ -650,7 +675,7 @@ export default function AdminDashboard() {
               {loginLoading ? (
                 <div className="w-4 h-4 rounded-full border-2 border-black/20 border-t-black animate-spin" />
               ) : (
-                "Unlock Workspace"
+                mfa ? "Verify and unlock" : "Continue"
               )}
             </button>
           </form>

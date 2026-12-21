@@ -40,8 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-#markdown
-
+# Local reports and notes
+/audit/
 COPILOT.md
 DETAILS.md
 SECURITY_AUDIT.md

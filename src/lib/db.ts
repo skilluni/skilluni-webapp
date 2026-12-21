@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { createServerAuth } from "./serverAuth";
 import { supabaseAdmin } from "./supabase-admin";
 import type { Lecture } from "../types/lecture";
 
@@ -53,11 +53,11 @@ export async function getCourses(): Promise<DbCourse[]> {
     return cachedCourses!;
   }
 
-  // Fetch all three tables in parallel
+  const supabase = createServerAuth();
   const [coursesRes, chaptersRes, lecturesRes] = await Promise.all([
-    supabase.from("courses").select("*").order("created_at", { ascending: true }),
-    supabase.from("chapters").select("*").order("order", { ascending: true }),
-    supabase.from("lectures").select("*").order("order", { ascending: true }),
+    supabase.from("courses").select("id,slug,title,description,level,thumbnail,tags").order("created_at", { ascending: true }),
+    supabase.from("chapters").select("id,course_id,title,description,order").order("order", { ascending: true }),
+    supabase.from("lectures").select("id,chapter_id,order,slug,title,description,video_url,notes_url,quiz_url,duration,code_files").order("order", { ascending: true }),
   ]);
 
   if (coursesRes.error) throw new Error(`Failed to fetch courses: ${coursesRes.error.message}`);

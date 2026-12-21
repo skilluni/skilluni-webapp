@@ -1,5 +1,8 @@
 "use client";
 
+import { supabase } from "../../lib/supabase";
+import { validPassword } from "../../lib/validation";
+
 import { useState, useEffect } from "react";
 import { PROFILE } from "../../constants/dashboard";
 import type { Profile } from "../../components/providers/AuthProvider";
@@ -23,6 +26,7 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
 
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Security / Change Password states
@@ -140,9 +144,7 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
       return;
     }
 
-    const hasLetter = /[a-zA-Z]/.test(newPassword);
-    const hasNumber = /[0-9]/.test(newPassword);
-    if (newPassword.length < 8 || !hasLetter || !hasNumber) {
+    if (!validPassword(newPassword)) {
       setPasswordErrorMsg("New password must be at least 8 characters long and contain both letters and numbers.");
       return;
     }
@@ -171,6 +173,12 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
       const data = await res.json();
 
       if (res.ok && data.success) {
+        const { error } = await supabase.auth.setSession(data.session);
+        if (error) {
+          setPasswordErrorMsg("Password changed. Please sign in again with your new password.");
+          setPasswordSaveState("idle");
+          return;
+        }
         setPasswordSuccessMsg(data.message || "Your password changed successfully.");
         setPasswordSaveState("saved");
         setCurrentPassword("");
@@ -201,10 +209,13 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
     }
 
     setIsDeleting(true);
+    setDeletePassword("");
     try {
       const res = await fetch("/api/dashboard/profile", {
         method: "DELETE",
+        body: JSON.stringify({ confirmation: confirmSecond, password: deletePassword }),
         headers: {
+          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
       });
@@ -621,11 +632,16 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
         <p className="text-micro mb-4" style={{ color: "var(--color-ink-muted)" }}>
           Once you delete your account, there is no going back. All your course enrollments, lecture progress, and personal details will be permanently deleted.
         </p>
+        <label className="block text-sm mb-4">Current password
+          <input type="password" autoComplete="current-password" value={deletePassword}
+            onChange={event => setDeletePassword(event.target.value)} style={inputStyle}
+            className="block mt-2 px-3 py-2 w-full max-w-sm" />
+        </label>
         <div className="flex">
           <button
             type="button"
             onClick={handleDeleteAccount}
-            disabled={isDeleting}
+            disabled={isDeleting || !deletePassword}
             className="inline-flex items-center justify-center text-button transition-all duration-200 active:scale-[0.97] rounded-[100px] h-10 px-6 cursor-pointer border border-red-500/30 text-red-500 hover:bg-red-500/10 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isDeleting ? "Deleting..." : "Delete Account"}

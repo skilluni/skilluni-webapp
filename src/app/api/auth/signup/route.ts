@@ -1,143 +1,43 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "../../../../lib/supabase-admin";
-import { supabase } from "../../../../lib/supabase";
-import { getClientIp, incrementRateLimit } from "../../../../lib/rateLimit";
+import { createServerAuth } from "../../../../lib/serverAuth";
+import { limitNetwork, limitSubject } from "../../../../lib/rateLimit";
 import { getAppOrigin } from "../../../../lib/getAppOrigin";
+import { field, validEmail, validPassword, validUsername } from "../../../../lib/validation";
 
-export const dynamic = "force-dynamic";
-
-export async function POST(req: Request) {
+export async function POST(request: Request) {
+  const limited = await limitNetwork(request, "signup");
+  if (limited) return limited;
+  const body = await request.json().catch(() => null);
+  const name = field(body?.name);
+  const email = field(body?.email, 254).toLowerCase();
+  const username = field(body?.username).toLowerCase();
+  const institution = body?.institution ?? "Independent";
+  const invalid = () => NextResponse.json({ error: "Check your account details and try again." }, { status: 400 });
+  if (!name || !validEmail(email) || !validUsername(username) || !validPassword(body?.password) ||
+      !["School", "University", "Independent"].includes(institution)) return invalid();
+  const metadata = {
+    name, username, institution,
+    board_of_study: institution === "School" ? field(body.board_of_study) : null,
+    class: institution === "School" ? field(body.class) : null,
+    school_name: institution === "School" ? field(body.school_name) : null,
+    university_name: institution === "University" ? field(body.university_name) : null,
+    course: institution === "University" ? field(body.course) : null,
+  };
+  if (Object.values(metadata).includes("")) return invalid();
+  const blocked = await limitSubject("signup", email);
+  if (blocked) return blocked;
   try {
-    const ip = getClientIp(req);
-    const rateLimitKey = `rate:signup:${ip}`;
-    const requestCount = await incrementRateLimit(rateLimitKey, 60);
-
-    if (requestCount > 5) {
-      return NextResponse.json(
-        { error: "Too many attempts. Please try again in a minute." },
-        { status: 429 }
-      );
-    }
-
-    const body = await req.json();
-    const {
-      email,
-      password,
-      username,
-      name,
-      institution = "Independent",
-      board_of_study = null,
-      class: schoolClass = null,
-      school_name = null,
-      university_name = null,
-      course = null,
-    } = body;
-
-    // Basic Validation
-    if (!email || !password || !username || !name) {
-      return NextResponse.json(
-        { error: "Email, password, username, and full name are required." },
-        { status: 400 }
-      );
-    }
-
-    const cleanUsername = username.trim().toLowerCase();
-    const cleanEmail = email.trim();
-
-    // Check if username already exists in profiles
-    const { data: existingProfile } = await supabaseAdmin
-      .from("profiles")
-      .select("id")
-      .eq("username", cleanUsername)
-      .maybeSingle();
-
-    if (existingProfile) {
-      return NextResponse.json(
-        { error: "Username is already taken." },
-        { status: 400 }
-      );
-    }
-
-    const metadata = {
-      username: cleanUsername,
-      name: name.trim(),
-      institution,
-      board_of_study: institution === "School" ? board_of_study : null,
-      class: institution === "School" ? schoolClass : null,
-      school_name: institution === "School" ? school_name?.trim() : null,
-      university_name: institution === "University" ? university_name?.trim() : null,
-      course: institution === "University" ? course?.trim() : null,
-    };
-
-    const appOrigin = getAppOrigin(req);
-
-    // 1. Create User via Supabase Auth (natively triggers email confirmation if enabled in Supabase Dashboard)
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email: cleanEmail,
-      password: password,
-      options: {
-        data: metadata,
-        emailRedirectTo: `${appOrigin}/signin`,
-      },
+    // The auth.users trigger inserts the profile in the same transaction.
+    // Never upsert an ID returned by an unconfirmed or obfuscated signup.
+    const { data, error } = await createServerAuth().auth.signUp({
+      email, password: body.password, options: { data: metadata, emailRedirectTo: getAppOrigin() + "/signin" },
     });
-
-    if (authError) {
-      console.error("Supabase signUp error:", authError.message);
-      return NextResponse.json({ error: authError.message }, { status: 400 });
-    }
-
-    if (!authData?.user) {
-      return NextResponse.json({ error: "Failed to create user." }, { status: 500 });
-    }
-
-    // 2. Persist Profile record via Supabase Admin (bypasses RLS error 42501)
-    const profilePayload = {
-      id: authData.user.id,
-      email: cleanEmail,
-      username: cleanUsername,
-      name: name.trim(),
-      institution,
-      board_of_study: institution === "School" ? board_of_study : null,
-      class: institution === "School" ? schoolClass : null,
-      school_name: institution === "School" ? school_name?.trim() : null,
-      university_name: institution === "University" ? university_name?.trim() : null,
-      course: institution === "University" ? course?.trim() : null,
-      avatar_id: "avatar_1",
-      updated_at: new Date().toISOString(),
+    if (error || !data.user) return invalid();
+    const session = data.session && {
+      access_token: data.session.access_token, refresh_token: data.session.refresh_token,
     };
-
-    const { error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .upsert(profilePayload);
-
-    if (profileError) {
-      console.error("Admin profiles upsert error:", profileError.message);
-    }
-
-    // 3. Return clean, sanitized response
-    return NextResponse.json({
-      success: true,
-      user: {
-        id: authData.user.id,
-        email: cleanEmail,
-        username: cleanUsername,
-        name: name.trim(),
-      },
-      session: authData.session
-        ? {
-            access_token: authData.session.access_token,
-            refresh_token: authData.session.refresh_token,
-          }
-        : null,
-      message: authData.session
-        ? "Account created successfully!"
-        : "Account created! Please check your email to confirm your account.",
-    });
-  } catch (err: any) {
-    console.error("API Signup error:", err);
-    return NextResponse.json(
-      { error: err.message || "An unexpected error occurred during signup." },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: true, session }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Signup temporarily unavailable." }, { status: 503 });
   }
 }

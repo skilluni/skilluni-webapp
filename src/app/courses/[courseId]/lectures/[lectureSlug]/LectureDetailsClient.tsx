@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 
-const Editor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
+const Editor = dynamic(() => import("../../../../../components/ui/CodeEditor"), { ssr: false });
 import type { DbCourse, DbLecture } from "../../../../../lib/db";
 import CustomVideoPlayer from "../../../../../components/ui/CustomVideoPlayer";
 import { useAuth } from "../../../../../components/providers/AuthProvider";
@@ -24,6 +24,7 @@ type CodeFileData = {
   name: string;
   content: string;
   language: string;
+  loaded?: boolean;
   error?: boolean;
   isUnauthorized?: boolean;
   message?: string;
@@ -37,7 +38,13 @@ const SPOTLIGHT_COLORS = [
   { text: "#ff5577", border: "rgba(255, 85, 119, 0.2)", bg: "rgba(255, 85, 119, 0.08)" },
 ];
 
-export default function LectureDetailsClient({
+export default function LectureDetailsClient(props: LectureDetailsClientProps) {
+  const { user } = useAuth();
+  // Discard cached files and enrollment state when either identity changes.
+  return <LectureView key={JSON.stringify([props.lecture.id, user?.id])} {...props} />;
+}
+
+function LectureView({
   course,
   lecture,
   spotColor,
@@ -46,7 +53,7 @@ export default function LectureDetailsClient({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeFileIndex, setActiveFileIndex] = useState(0);
   const [codeFilesData, setCodeFilesData] = useState<CodeFileData[]>([]);
-  const [loading, setLoading] = useState(false);
+  const loading = showCodes && !!lecture.codeFiles?.[activeFileIndex] && !codeFilesData[activeFileIndex]?.loaded;
   const [copied, setCopied] = useState(false);
 
   const { user } = useAuth();
@@ -163,62 +170,41 @@ export default function LectureDetailsClient({
 
   const hasCodeLinks = lecture.codeFiles && lecture.codeFiles.length > 0;
 
-  // Fetch code files when showCodes is toggled to true and data hasn't been fetched yet
+  // Fetch the selected tab only. A long lab must not spend the entire class quota.
   useEffect(() => {
-    if (showCodes && codeFilesData.length === 0 && hasCodeLinks) {
-      const fetchAllCodeFiles = async () => {
-        setLoading(true);
-        try {
-          const { data: session } = await supabase.auth.getSession();
-          const token = session?.session?.access_token;
-          const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
-
-          const promises = lecture.codeFiles!.map(async (url, idx) => {
-            try {
-              const res = await fetch(`/api/fetch-code?url=${encodeURIComponent(url)}`, { headers });
-              const data = await res.json().catch(() => null);
-              const isUnauthorized = res.status === 401 || data?.message === "Unauthorized";
-              if (!res.ok || (data && data.error)) {
-                return {
-                  name: (data && data.name) || `File ${idx + 1}`,
-                  content: "",
-                  language: "plaintext",
-                  error: true,
-                  isUnauthorized,
-                  message: (data && data.message) || `Network error (status ${res.status}).`,
-                  url,
-                };
-              }
-              return {
-                name: data.name,
-                content: data.content,
-                language: data.language,
-                url,
-              };
-            } catch (err) {
-              return {
-                name: `File ${idx + 1}`,
-                content: "",
-                language: "plaintext",
-                error: true,
-                message: (err as Error).message || "Fetch failed.",
-                url,
-              };
-            }
-          });
-
-          const results = await Promise.all(promises);
-          setCodeFilesData(results);
-        } catch (e) {
-          console.error("Error batch fetching code files:", e);
-        } finally {
-          setLoading(false);
+    const links = lecture.codeFiles;
+    const idx = activeFileIndex;
+    if (!showCodes || !links?.[idx] || codeFilesData[idx]?.loaded) return;
+    const controller = new AbortController();
+    const files = links.map((url, i) => codeFilesData[i] ?? {
+      url, name: "File " + (i + 1), content: "", language: "plaintext",
+    });
+    const loadFile = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        const query = new URLSearchParams({ lecture: lecture.id, file: String(idx) });
+        const res = await fetch("/api/fetch-code?" + query, {
+          headers: token ? { Authorization: "Bearer " + token } : {},
+          signal: controller.signal,
+        });
+        const result = await res.json();
+        if (!res.ok || result.error) {
+          files[idx] = { ...files[idx], loaded: true, error: true, isUnauthorized: res.status === 401,
+            message: result.message || result.error || "Could not load file." };
+        } else {
+          files[idx] = { ...result, loaded: true };
         }
-      };
-
-      fetchAllCodeFiles();
-    }
-  }, [showCodes, codeFilesData.length, hasCodeLinks, lecture.codeFiles]);
+      } catch {
+        files[idx] = { ...files[idx], loaded: true, error: true, message: "Could not load file." };
+      }
+      if (!controller.signal.aborted) {
+        setCodeFilesData(files);
+      }
+    };
+    void loadFile();
+    return () => controller.abort();
+  }, [showCodes, codeFilesData, activeFileIndex, lecture.codeFiles, lecture.id]);
 
   // Adjust sidebar state based on screen size on mount
   useEffect(() => {

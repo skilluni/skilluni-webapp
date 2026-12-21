@@ -6,13 +6,13 @@ import Testimonials from "../components/sections/Testimonials";
 import Footer from "../components/layout/Footer";
 import { getCourses } from "../lib/db";
 import { getYoutubeStats } from "../lib/youtube";
-import { supabase } from "../lib/supabase";
+import { createServerAuth } from "../lib/serverAuth";
 
 export default async function Home() {
   const [courses, youtubeStats, testimonialsRes] = await Promise.all([
     getCourses(),
     getYoutubeStats(),
-    supabase.from("testimonials").select("*").eq("status", "approved").order("created_at", { ascending: false }),
+    createServerAuth().from("testimonials").select("id,name,avatar_url,comment,rating,source,created_at").eq("status", "approved").order("created_at", { ascending: false }),
   ]);
 
   const metrics = [

@@ -40,9 +40,10 @@ export async function POST(req: Request) {
   const { data: { user }, error: authErr } = await admin.auth.getUser(token);
   if (authErr || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { lecture_id, course_id, completed } = await req.json();
-  if (!lecture_id || !course_id) {
-    return NextResponse.json({ error: "lecture_id and course_id required" }, { status: 400 });
+  const { lecture_id, course_id, completed } = (await req.json().catch(() => null)) ?? {};
+  if (typeof completed !== "boolean" || typeof lecture_id !== "string" || !lecture_id ||
+      typeof course_id !== "string" || !course_id) {
+    return NextResponse.json({ error: "Valid lecture, course and completion status required" }, { status: 400 });
   }
 
   // Verify the user is enrolled in the course first
@@ -57,6 +58,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Must enroll in the course first" }, { status: 403 });
   }
 
+  const { data: lecture, error: lectureError } = await admin.from("lectures")
+    .select("id").eq("id", lecture_id).eq("course_id", course_id).maybeSingle();
+  if (lectureError || !lecture) {
+    return NextResponse.json({ error: "Lecture does not belong to this course" }, { status: 400 });
+  }
+
   const { data, error } = await admin
     .from("lecture_progress")
     .upsert(
@@ -64,8 +71,8 @@ export async function POST(req: Request) {
         user_id: user.id,
         lecture_id,
         course_id,
-        completed: completed !== false,
-        completed_at: completed !== false ? new Date().toISOString() : null,
+        completed,
+        completed_at: completed ? new Date().toISOString() : null,
       },
       { onConflict: "user_id,lecture_id" }
     )

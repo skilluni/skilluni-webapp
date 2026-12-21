@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { supabase } from "../../../lib/supabase";
+import { createServerAuth } from "../../../lib/serverAuth";
 import { supabaseAdmin } from "../../../lib/supabase-admin";
 import { validateAdminSession } from "../../../lib/adminAuth";
 
@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 // GET: Public fetch of approved testimonials
 export async function GET() {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await createServerAuth()
       .from("testimonials")
-      .select("*")
+      .select("id,name,avatar_url,comment,rating,source,created_at")
       .eq("status", "approved")
       .order("created_at", { ascending: false });
 

@@ -1,58 +1,29 @@
 import { NextResponse } from "next/server";
-import { supabase } from "../../../../lib/supabase";
+import { createServerAuth } from "../../../../lib/serverAuth";
+import { limitNetwork, limitSubject } from "../../../../lib/rateLimit";
 import { supabaseAdmin } from "../../../../lib/supabase-admin";
-import { getClientIp, incrementRateLimit } from "../../../../lib/rateLimit";
-
-export const dynamic = "force-dynamic";
+import { field } from "../../../../lib/validation";
 
 export async function POST(request: Request) {
+  const limited = await limitNetwork(request, "signin");
+  if (limited) return limited;
+  const body = await request.json().catch(() => null);
+  const username = field(body?.username).toLowerCase();
+  if (!username || typeof body?.password !== "string" || !body.password) {
+    return NextResponse.json({ error: "Username and password are required." }, { status: 400 });
+  }
+  const blocked = await limitSubject("signin", username);
+  if (blocked) return blocked;
+  const invalid = () => NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
   try {
-    const ip = getClientIp(request);
-    const rateLimitKey = `rate:signin:${ip}`;
-    const requestCount = await incrementRateLimit(rateLimitKey, 60);
-
-    if (requestCount > 10) {
-      return NextResponse.json(
-        { error: "Too many attempts. Please try again in a minute." },
-        { status: 429 }
-      );
-    }
-
-    const { username, password } = await request.json();
-
-    if (!username || !password) {
-      return NextResponse.json({ error: "Username and password are required." }, { status: 400 });
-    }
-
-    // 1. Resolve email address from username server-side using the admin client
-    const { data: email, error: rpcError } = await supabaseAdmin.rpc("get_email_by_username", {
-      username_input: username.trim().toLowerCase(),
-    });
-
-    if (rpcError || !email) {
-      // Return a generic error to prevent account enumeration
-      return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
-    }
-
-    // 2. Sign in with the resolved email and password
-    const { data, error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (signInError || !data.session) {
-      return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
-    }
-
-    return NextResponse.json({
-      success: true,
-      session: {
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token,
-      },
-    });
-  } catch (err: any) {
-    console.error("Sign-in proxy API error:", err);
-    return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
+    const { data: email, error } = await supabaseAdmin.rpc("get_email_by_username", { username_input: username });
+    if (error || !email) return invalid();
+    const result = await createServerAuth().auth.signInWithPassword({ email, password: body.password });
+    if (result.error || !result.data.session) return invalid();
+    const { access_token, refresh_token } = result.data.session;
+    return NextResponse.json({ success: true, session: { access_token, refresh_token } },
+      { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return invalid();
   }
 }

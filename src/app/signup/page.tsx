@@ -1,5 +1,7 @@
 "use client";
 
+import { validPassword, validUsername } from "../../lib/validation";
+
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -125,8 +127,7 @@ export default function SignUp() {
     }
 
     // Validate username format: 3-20 chars, alphanumeric or underscores
-    const regex = /^[a-zA-Z0-9_]{3,20}$/;
-    if (!regex.test(username)) {
+    if (!validUsername(username)) {
       setUsernameStatus("invalid");
       return;
     }
@@ -223,9 +224,7 @@ export default function SignUp() {
       return setErrorMsg("Please wait for username validation.");
     }
     if (!email.trim()) return setErrorMsg("Email is required.");
-    const hasLetter = /[a-zA-Z]/.test(password);
-    const hasNumber = /[0-9]/.test(password);
-    if (password.length < 8 || !hasLetter || !hasNumber) {
+    if (!validPassword(password)) {
       return setErrorMsg("Password must be at least 8 characters long and contain both letters and numbers.");
     }
 

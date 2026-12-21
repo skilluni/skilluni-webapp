@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { getClientIp, incrementRateLimit } from "../../../lib/rateLimit";
+import { limitNetwork, limitSubject } from "../../../lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -55,17 +55,8 @@ function getLanguageFromExtension(filename: string): string {
 
 export async function GET(request: Request) {
   try {
-    const ip = getClientIp(request);
-    const rateLimitKey = `rate:fetch-code:${ip}`;
-    const requestCount = await incrementRateLimit(rateLimitKey, 60);
-
-    if (requestCount > 10) {
-      return NextResponse.json(
-        { error: true, message: "Too many requests. Please try again in a minute." },
-        { status: 429 }
-      );
-    }
-
+    const limited = await limitNetwork(request, "code");
+    if (limited) return limited;
     const token = request.headers.get("authorization")?.replace("Bearer ", "");
     if (!token) {
       return NextResponse.json({ error: true, message: "Unauthorized" }, { status: 401 });
@@ -77,24 +68,19 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: true, message: "Unauthorized" }, { status: 401 });
     }
 
-    const userRateLimitKey = `rate:fetch-code:user:${user.id}`;
-    const userRequestCount = await incrementRateLimit(userRateLimitKey, 60);
-
-    if (userRequestCount > 10) {
-      return NextResponse.json(
-        { error: true, message: "Too many requests. Please try again in a minute." },
-        { status: 429 }
-      );
-    }
-
+    const userLimit = await limitSubject("code", user.id);
+    if (userLimit) return userLimit;
     const { searchParams } = new URL(request.url);
-    const url = searchParams.get("url");
-
-    if (!url) {
-      return NextResponse.json({ error: true, message: "URL is required" }, { status: 400 });
+    const lectureId = searchParams.get("lecture");
+    const index = searchParams.get("file");
+    if (!lectureId || !index || !/^\d{1,5}$/.test(index)) {
+      return NextResponse.json({ error: true, message: "Lecture and file number required." }, { status: 400 });
     }
-
-    // Parse URL and enforce security checks to mitigate SSRF
+    const { data, error } = await admin.from("lectures").select("code_files").eq("id", lectureId).maybeSingle();
+    const url = data?.code_files?.[Number(index)];
+    if (error || typeof url !== "string") {
+      return NextResponse.json({ error: true, message: "File not found." }, { status: 404 });
+    }
     let parsedUrl;
     try {
       parsedUrl = new URL(url);
@@ -107,7 +93,7 @@ export async function GET(request: Request) {
     }
 
     const hostname = parsedUrl.hostname.toLowerCase();
-    const isGoogleDomain = hostname === "docs.google.com" || hostname === "drive.google.com" || hostname.endsWith(".google.com");
+    const isGoogleDomain = hostname === "docs.google.com" || hostname === "drive.google.com";
     if (!isGoogleDomain) {
       return NextResponse.json({ error: true, message: "Only Google Drive or Google Docs URLs are allowed" }, { status: 400 });
     }
@@ -148,7 +134,7 @@ export async function GET(request: Request) {
         error: true,
         message: `Google Drive file fetch failed with status ${res.status}. Make sure the file is shared as 'Anyone with the link can view'.`,
         url,
-      });
+      }, { status: 502 });
     }
 
     // Try to get filename from content-disposition
@@ -176,7 +162,8 @@ export async function GET(request: Request) {
 
           totalBytes += value.length;
           if (totalBytes > limit) {
-            throw new Error("Response size limit exceeded");
+            await reader.cancel();
+            return NextResponse.json({ error: true, message: "File exceeds 2 MiB." }, { status: 413 });
           }
           content += decoder.decode(value, { stream: true });
         }
@@ -187,7 +174,7 @@ export async function GET(request: Request) {
     } else {
       content = await res.text();
       if (new TextEncoder().encode(content).length > 2 * 1024 * 1024) {
-        throw new Error("Response size limit exceeded");
+        return NextResponse.json({ error: true, message: "File exceeds 2 MiB." }, { status: 413 });
       }
     }
 
@@ -197,7 +184,7 @@ export async function GET(request: Request) {
         error: true,
         message: "Google Drive returned an HTML page instead of raw code. Please make sure the sharing link is public ('Anyone with the link' can View) and is not a folder link.",
         url,
-      });
+      }, { status: 502 });
     }
 
     const language = getLanguageFromExtension(name);
@@ -212,7 +199,7 @@ export async function GET(request: Request) {
     console.error("Fetch code API route error:", error);
     return NextResponse.json({
       error: true,
-      message: "Internal server error fetching code",
-    });
+      message: "Could not download file.",
+    }, { status: 502 });
   }
 }

@@ -1,114 +1,52 @@
-export function getClientIp(request: Request): string {
-  const xForwardedFor = request.headers.get("x-forwarded-for");
-  if (xForwardedFor) {
-    return xForwardedFor.split(",")[0].trim();
-  }
-  return "127.0.0.1";
-}
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
+import { NextResponse } from "next/server";
+import { supabaseAdmin } from "./supabase-admin";
 
-function getKvCredentials() {
-  const restUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const restToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  return { restUrl, restToken };
-}
+// Each action has a shared-network ceiling and an independent principal budget.
+// Only use Vercel's overwritten address on Vercel. Local clients share loopback.
+const budgets = {
+  signin: [100, 10, 60],
+  signup: [50, 5, 60],
+  recover: [50, 5, 60],
+  verify: [100, 10, 60],
+  admin: [25, 5, 900],
+  change: [50, 5, 900],
+  delete: [50, 5, 900],
+  code: [300, 30, 60],
+  comments: [60, 30, 60],
+} as const;
+type Action = keyof typeof budgets;
 
-export async function checkRateLimit(
-  key: string,
-  limit: number,
-  windowSeconds: number
-): Promise<{ allowed: boolean; count: number; resetAt: Date }> {
-  const { restUrl, restToken } = getKvCredentials();
-
-  if (!restUrl || !restToken) {
-    // If not configured, fail open to prevent blocking clients
-    return { allowed: true, count: 0, resetAt: new Date() };
-  }
-
+async function consume(action: Action, kind: "ip" | "subject", value: string) {
+  const [network, individual, seconds] = budgets[action];
   try {
-    const res = await fetch(`${restUrl}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${restToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([
-        ["GET", key],
-        ["TTL", key],
-      ]),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Upstash REST API returned status ${res.status}`);
-    }
-
-    const results = await res.json();
-    const countVal = results[0]?.result;
-    const ttl = results[1]?.result || -1;
-
-    const count = countVal ? parseInt(countVal, 10) : 0;
-    const now = new Date();
-    const resetAt = ttl > 0 ? new Date(now.getTime() + ttl * 1000) : new Date(now.getTime() + windowSeconds * 1000);
-
-    return {
-      allowed: count < limit,
-      count,
-      resetAt,
-    };
-  } catch (e) {
-    console.error("Rate limit check failed, bypassing:", e);
-    return { allowed: true, count: 0, resetAt: new Date() };
+    const bucket = createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
+      .update(JSON.stringify([process.env.VERCEL_ENV || "local", action, kind, value]))
+      .digest("hex");
+    const { data, error } = await supabaseAdmin.rpc("skilluni_consume", {
+      p_bucket: bucket, p_limit: kind === "ip" ? network : individual, p_seconds: seconds,
+    }).abortSignal(AbortSignal.timeout(4000));
+    if (error || !Number.isSafeInteger(data) || data < 0 || data > seconds) throw Error("Quota unavailable");
+    if (!data) return null;
+    return NextResponse.json({ error: "Too many attempts. Please try again later.", message: "Too many requests. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(data), "Cache-Control": "no-store" } });
+  } catch {
+    console.error("Security quota unavailable", { action, kind });
+    return NextResponse.json({ error: "Temporarily unavailable. Please try again shortly." },
+      { status: 503, headers: { "Retry-After": "10", "Cache-Control": "no-store" } });
   }
 }
 
-export async function incrementRateLimit(key: string, windowSeconds: number): Promise<number> {
-  const { restUrl, restToken } = getKvCredentials();
-
-  if (!restUrl || !restToken) return 0;
-
-  try {
-    const res = await fetch(`${restUrl}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${restToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([
-        ["INCR", key],
-        ["TTL", key],
-      ]),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Upstash REST API returned status ${res.status}`);
-    }
-
-    const results = await res.json();
-    const count = results[0]?.result || 0;
-    const ttl = results[1]?.result || -1;
-
-    if (ttl === -1) {
-      await fetch(`${restUrl}/expire/${key}/${windowSeconds}`, {
-        headers: { Authorization: `Bearer ${restToken}` },
-      });
-    }
-
-    return count;
-  } catch (e) {
-    console.error("Rate limit increment failed:", e);
-    return 0;
+export function limitNetwork(request: Request, action: Action) {
+  const ip = process.env.VERCEL === "1" ? request.headers.get("x-forwarded-for")?.split(",")[0].trim() : "127.0.0.1";
+  if (!ip || !isIP(ip)) {
+    console.error("Missing trusted address", { action });
+    return NextResponse.json({ error: "Temporarily unavailable" }, { status: 503 });
   }
+  return consume(action, "ip", ip);
 }
 
-export async function resetRateLimit(key: string): Promise<void> {
-  const { restUrl, restToken } = getKvCredentials();
-
-  if (!restUrl || !restToken) return;
-
-  try {
-    await fetch(`${restUrl}/del/${key}`, {
-      headers: { Authorization: `Bearer ${restToken}` },
-    });
-  } catch (e) {
-    console.error("Rate limit reset failed:", e);
-  }
+export function limitSubject(action: Action, id: string) {
+  return consume(action, "subject", id.trim().toLowerCase());
 }

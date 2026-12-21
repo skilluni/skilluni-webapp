@@ -94,17 +94,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Failed to unenroll from course" }, { status: 500 });
     }
 
-    // Delete associated progress
-    const progressDelete = await admin
-      .from("lecture_progress")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("course_id", course_id);
-
-    if (progressDelete.error) {
-      console.error("Failed to delete progress on unenroll:", progressDelete.error);
-    }
-
+    // The enrollment foreign key cascades to progress in the same transaction.
     return NextResponse.json({ success: true, message: "Unenrolled successfully" });
   } catch (err) {
     console.error("DELETE enrollment catch error:", err);

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { createServerAuth } from "../../../../lib/serverAuth";
+import { limitNetwork, limitSubject } from "../../../../lib/rateLimit";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -41,7 +43,11 @@ export async function PATCH(req: Request) {
   const { data: { user }, error: authErr } = await admin.auth.getUser(token);
   if (authErr || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.values(body).some(v => v !== null && (typeof v !== "string" || v.length > 200))) {
+    return NextResponse.json({ error: "Invalid profile fields" }, { status: 400 });
+  }
 
   // Validate name if provided
   if (body.name !== undefined) {
@@ -58,13 +64,16 @@ export async function PATCH(req: Request) {
   }
 
   // Fetch existing profile for fallback and institution context
-  const { data: currentProfile } = await admin
+  const { data: currentProfile, error: readError } = await admin
     .from("profiles")
     .select("institution, board_of_study, class, school_name, university_name, course")
     .eq("id", user.id)
     .single();
 
-  const effectiveInstitution = body.institution || currentProfile?.institution || "Independent";
+  if (readError || !currentProfile) {
+    return NextResponse.json({ error: "Could not load your profile." }, { status: 503 });
+  }
+  const effectiveInstitution = body.institution ?? currentProfile.institution;
 
   const update: Record<string, unknown> = {};
 
@@ -108,6 +117,10 @@ export async function PATCH(req: Request) {
     }
   }
 
+  // Never write unrelated fallback values during partial edits.
+  if (body.institution === undefined || body.institution === currentProfile.institution) {
+    for (const key of Object.keys(update)) if (body[key] === undefined) delete update[key];
+  }
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
   }
@@ -137,23 +150,20 @@ export async function DELETE(req: Request) {
   const { data: { user }, error: authErr } = await admin.auth.getUser(token);
   if (authErr || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  try {
-    // Delete dependent user records
-    await admin.from("lecture_progress").delete().eq("user_id", user.id);
-    await admin.from("enrollments").delete().eq("user_id", user.id);
-    await admin.from("profiles").delete().eq("id", user.id);
-
-    // Delete auth user from Supabase admin auth
-    const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
-    if (deleteErr) {
-      console.error("DELETE profile admin error:", deleteErr);
-      return NextResponse.json({ error: "Failed to delete user account" }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (err: any) {
-    console.error("DELETE profile catch error:", err);
-    return NextResponse.json({ error: "An unexpected error occurred" }, { status: 500 });
+  const limited = await limitNetwork(req, "delete") ?? await limitSubject("delete", user.id);
+  if (limited) return limited;
+  const body = await req.json().catch(() => null);
+  const denied = () => NextResponse.json({ error: "Confirm your current password to delete the account." }, { status: 403 });
+  if (!user.email || user.app_metadata?.role === "admin" || user.factors?.some(f => f.status === "verified") ||
+      body?.confirmation !== "DELETE" || typeof body.password !== "string" || !body.password) return denied();
+  const { auth } = createServerAuth();
+  const proof = await auth.signInWithPassword({ email: user.email, password: body.password });
+  if (proof.error || proof.data.user.id !== user.id) return denied();
+  // Existing ON DELETE CASCADE constraints keep the entire deletion atomic.
+  const { error } = await admin.auth.admin.deleteUser(user.id);
+  if (error) {
+    await auth.signOut({ scope: "local" });
+    return NextResponse.json({ error: "Could not delete the account." }, { status: 500 });
   }
+  return NextResponse.json({ success: true });
 }
-

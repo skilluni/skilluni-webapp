@@ -1,5 +1,7 @@
 "use client";
 
+import { validPassword } from "../../lib/validation";
+
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -309,9 +311,7 @@ export default function SignIn() {
       return setErrorMsg("New password and confirm password do not match.");
     }
 
-    const hasLetter = /[a-zA-Z]/.test(newPassword);
-    const hasNumber = /[0-9]/.test(newPassword);
-    if (newPassword.length < 8 || !hasLetter || !hasNumber) {
+    if (!validPassword(newPassword)) {
       return setErrorMsg("Password must be at least 8 characters long and contain both letters and numbers.");
     }
 

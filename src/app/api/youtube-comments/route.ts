@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getClientIp, incrementRateLimit } from "../../../lib/rateLimit";
-import { validateAdminSession } from "../../../lib/adminAuth";
+import { limitNetwork, limitSubject } from "../../../lib/rateLimit";
+import { currentAdmin } from "../../../lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -22,23 +22,15 @@ function extractVideoId(input: string): string {
 
 export async function GET(request: Request) {
   try {
-    const ip = getClientIp(request);
-    const rateLimitKey = `rate:youtube-comments:${ip}`;
-    const requestCount = await incrementRateLimit(rateLimitKey, 60);
-
-    if (requestCount > 30) {
-      return NextResponse.json(
-        { error: "Too many requests. Please try again in a minute." },
-        { status: 429 }
-      );
-    }
-
-    // 1. Session Token Validation
-    const isAuthenticated = await validateAdminSession();
-
-    if (!isAuthenticated) {
+    const network = await limitNetwork(request, "comments");
+    if (network) return network;
+    const adminId = await currentAdmin();
+    if (!adminId) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
+
+    const limited = await limitSubject("comments", adminId);
+    if (limited) return limited;
 
     // Parse query params
     const { searchParams } = new URL(request.url);
