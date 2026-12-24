@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DEFAULT_AVATAR, isAvatarId } from "../../../../lib/avatars";
 import { createServerAuth } from "../../../../lib/serverAuth";
 import { limitNetwork, limitSubject } from "../../../../lib/rateLimit";
 import { getAppOrigin } from "../../../../lib/getAppOrigin";
@@ -12,11 +13,12 @@ export async function POST(request: Request) {
   const email = field(body?.email, 254).toLowerCase();
   const username = field(body?.username).toLowerCase();
   const institution = body?.institution ?? "Independent";
+  const avatarId = body?.avatar_id === undefined ? DEFAULT_AVATAR : body.avatar_id;
   const invalid = () => NextResponse.json({ error: "Check your account details and try again." }, { status: 400 });
   if (!name || !validEmail(email) || !validUsername(username) || !validPassword(body?.password) ||
-      !["School", "University", "Independent"].includes(institution)) return invalid();
+      !isAvatarId(avatarId) || !["School", "University", "Independent"].includes(institution)) return invalid();
   const metadata = {
-    name, username, institution,
+    name, username, institution, avatar_id: avatarId,
     board_of_study: institution === "School" ? field(body.board_of_study) : null,
     class: institution === "School" ? field(body.class) : null,
     school_name: institution === "School" ? field(body.school_name) : null,

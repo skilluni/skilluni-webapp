@@ -1,6 +1,7 @@
 "use client";
 
 import type { DashboardTab } from "../../types/dashboard";
+import type { AvatarId } from "../../lib/avatars";
 import { DASHBOARD_TABS } from "../../constants/dashboard";
 import AvatarDisplay from "./AvatarDisplay";
 
@@ -9,6 +10,7 @@ type SidebarProps = {
   onTabChange: (tab: DashboardTab) => void;
   userName: string;
   username: string;
+  avatarId: AvatarId;
   onSignOut: () => void;
 };
 
@@ -50,6 +52,7 @@ export default function DashboardSidebar({
   onTabChange,
   userName,
   username,
+  avatarId,
   onSignOut,
 }: SidebarProps) {
   return (
@@ -66,7 +69,9 @@ export default function DashboardSidebar({
       >
         {/* User Identity */}
         <div className="flex flex-col items-center gap-3 px-6 pt-8 pb-6">
-          <AvatarDisplay name={userName || username || "User"} size={72} />
+          <button type="button" aria-label="Change avatar" className="rounded-full cursor-pointer" onClick={() => onTabChange("profile")}>
+            <AvatarDisplay avatarId={avatarId} size={72} />
+          </button>
           <div className="text-center w-full">
             <p className="text-body-sm font-semibold text-ink truncate w-full">
               {userName || "Learner"}
@@ -120,14 +125,14 @@ export default function DashboardSidebar({
         background: "var(--color-canvas)",
         borderColor: "var(--color-hairline)",
       }}>
-        <div className="flex gap-1 px-4 py-2 min-w-max">
+        <div className="flex gap-1 px-2 min-[360px]:px-4 py-2 min-w-max">
           {DASHBOARD_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
-                className="flex items-center gap-2 px-4 py-2 rounded-[var(--radius-pill)] transition-all duration-200 cursor-pointer shrink-0"
+                className="flex items-center gap-1 min-[360px]:gap-2 px-2 min-[360px]:px-4 py-2 rounded-[var(--radius-pill)] transition-all duration-200 cursor-pointer shrink-0"
                 style={{
                   background: isActive ? "var(--color-surface-2)" : "transparent",
                   color: isActive ? "var(--color-ink)" : "var(--color-ink-muted)",

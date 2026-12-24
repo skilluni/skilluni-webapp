@@ -9,12 +9,13 @@ import ButtonLink from "../ui/ButtonLink";
 import SkillUniLogo from "../ui/SkillUniLogo";
 import { useAuth } from "../../components/providers/AuthProvider";
 import AvatarDisplay from "../dashboard/AvatarDisplay";
-import type { AvatarId } from "../../types/dashboard";
+import { resolveAvatarId } from "../../lib/avatars";
 
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const { user, profile, signOut } = useAuth();
+  const avatarId = resolveAvatarId(profile?.avatar_id, user?.user_metadata?.avatar_id);
 
   if (pathname?.startsWith("/admin") || pathname === "/signin" || pathname === "/signup") {
     return null;
@@ -62,15 +63,13 @@ export default function Navbar() {
           {user ? (
             <div className="relative group animate-fade-in-up">
               {/* Profile Trigger */}
-              <button
-                className="flex items-center justify-center shrink-0 transition-transform hover:scale-105 cursor-pointer focus:outline-none"
-                aria-label="Profile menu"
+              <Link
+                href="/dashboard?tab=profile"
+                className="flex items-center justify-center shrink-0 rounded-full transition-transform hover:scale-105 cursor-pointer"
+                aria-label="Edit profile and avatar"
               >
-                <AvatarDisplay
-                  name={profile?.name || profile?.username || user?.email || "User"}
-                  size={32}
-                />
-              </button>
+                <AvatarDisplay avatarId={avatarId} size={32} />
+              </Link>
 
               {/* Hover Dropdown Card */}
               <div className="absolute right-0 top-full pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none group-hover:pointer-events-auto">
@@ -187,16 +186,13 @@ export default function Navbar() {
           <div className="mt-4 flex flex-col gap-3">
             {user ? (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-3 text-body-sm py-2 px-3 text-ink bg-surface-1 rounded-md">
-                  <AvatarDisplay
-                    name={profile?.name || profile?.username || user?.email || "User"}
-                    size={28}
-                  />
+                <Link href="/dashboard?tab=profile" onClick={() => setMobileOpen(false)} className="flex items-center gap-3 text-body-sm py-2 px-3 text-ink bg-surface-1 rounded-md">
+                  <AvatarDisplay avatarId={avatarId} size={28} />
                   <div className="min-w-0 text-left">
                     <p className="font-semibold truncate text-xs text-white leading-tight">{profile?.name || "Learner"}</p>
                     <p className="text-[10px] text-neutral-400 truncate mt-0.5 leading-none">@{profile?.username || "username"}</p>
                   </div>
-                </div>
+                </Link>
                 <Link
                   href="/dashboard"
                   onClick={() => setMobileOpen(false)}

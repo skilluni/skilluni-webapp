@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { OVERVIEW } from "../../constants/dashboard";
+import { AVATARS, type AvatarId } from "../../lib/avatars";
 import type { DashboardStats, DashboardCourse } from "../../types/dashboard";
 
 type OverviewTabProps = {
   userName: string;
+  avatarId: AvatarId;
   stats: DashboardStats;
   courses: DashboardCourse[];
 };
@@ -30,29 +32,22 @@ function StatCard({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-const SPOTLIGHT_CLASSES = [
-  "gradient-spotlight-violet",
-  "gradient-spotlight-magenta",
-  "gradient-spotlight-orange",
-  "gradient-spotlight-coral",
-];
-
-export default function OverviewTab({ userName, stats, courses }: OverviewTabProps) {
-  const resolvedName = userName || "Learner";
-  const hash = resolvedName.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const spotlightClass = SPOTLIGHT_CLASSES[hash % SPOTLIGHT_CLASSES.length];
+export default function OverviewTab({ userName, avatarId, stats, courses }: OverviewTabProps) {
+  const avatar = AVATARS.find(({ id }) => id === avatarId) ?? AVATARS[0];
 
   return (
     <div className="space-y-8 animate-fade-in-up">
-      {/* Greeting Banner — spotlight gradient matches profile gradient */}
-      <div className={`${spotlightClass} px-8 py-8 md:px-10 md:py-10`}>
-        <p className="text-body-sm font-medium opacity-80 mb-1">
+      <div
+        className="rounded-[var(--radius-xxl)] px-8 py-8 text-white md:px-10 md:py-10"
+        style={{ backgroundColor: avatar.background }}
+      >
+        <p className="text-body-sm font-medium mb-1">
           {OVERVIEW.greeting},
         </p>
         <h1 className="text-display-md tracking-tight font-semibold">
           {userName || "Learner"}
         </h1>
-        <p className="text-body mt-2 opacity-70">
+        <p className="text-body mt-2">
           {OVERVIEW.subtitle}
         </p>
       </div>

@@ -1,48 +1,74 @@
 "use client";
 
+import Image from "next/image";
+import { useSyncExternalStore } from "react";
+import type { AvatarId } from "../../lib/avatars";
+
+const motionKey = "skilluni.avatarMotion";
+let motionOverride: boolean | undefined;
+
+function subscribe(listener: () => void) {
+  window.addEventListener(motionKey, listener);
+  return () => window.removeEventListener(motionKey, listener);
+}
+
+function motionEnabled() {
+  if (motionOverride !== undefined) return motionOverride;
+  try {
+    return localStorage.getItem(motionKey) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function useAvatarMotion() {
+  return useSyncExternalStore(subscribe, motionEnabled, () => false);
+}
+
+export function AvatarMotionToggle() {
+  const enabled = useAvatarMotion();
+  return (
+    <label className="flex items-center gap-2 text-caption text-ink-muted cursor-pointer motion-reduce:hidden">
+      <input
+        type="checkbox"
+        checked={enabled}
+        className="size-4 accent-white"
+        onChange={({ target }) => {
+          motionOverride = target.checked;
+          try {
+            localStorage.setItem(motionKey, target.checked ? "on" : "off");
+          } catch {
+            // Keep the setting for this session if storage is unavailable.
+          }
+          window.dispatchEvent(new Event(motionKey));
+        }}
+      />
+      Animate avatars
+    </label>
+  );
+}
+
 type AvatarDisplayProps = {
-  name: string;
-  size?: number;
-  className?: string;
+  avatarId: AvatarId;
+  size: number;
+  animate?: boolean;
 };
 
-const SPOTLIGHT_CLASSES = [
-  "gradient-spotlight-violet",
-  "gradient-spotlight-magenta",
-  "gradient-spotlight-orange",
-  "gradient-spotlight-coral",
-];
-
-export default function AvatarDisplay({
-  name,
-  size = 64,
-  className = "",
-}: AvatarDisplayProps) {
-  const resolvedName = name || "User";
-  const initial = resolvedName.trim().charAt(0).toUpperCase();
-  
-  // Hash the name to consistently assign a random spotlight gradient class
-  const hash = resolvedName.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const spotlightClass = SPOTLIGHT_CLASSES[hash % SPOTLIGHT_CLASSES.length];
-
-  // Calculate dynamic font size based on the specified width/height
-  const fontSize = Math.max(12, Math.round(size * 0.38));
-
+export default function AvatarDisplay({ avatarId, size, animate = true }: AvatarDisplayProps) {
+  const motion = useAvatarMotion();
+  const base = `/avatars/${avatarId}`;
   return (
-    <div
-      className={`inline-flex items-center justify-center shrink-0 select-none ${spotlightClass} ${className}`}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: "var(--radius-full)", // Override the standard xxs/xxl radius to force a perfect circle
-        fontSize: `${fontSize}px`,
-        fontWeight: "bold",
-        lineHeight: 1,
-        color: "#ffffff",
-        textShadow: "0 1.5px 3px rgba(0, 0, 0, 0.3)",
-      }}
-    >
-      {initial}
-    </div>
+    <picture className="block shrink-0 max-w-full" style={{ width: size }}>
+      <source media="(prefers-reduced-motion: reduce)" srcSet={`${base}.png`} />
+      <Image
+        unoptimized
+        loading={animate ? "eager" : "lazy"}
+        src={`${base}.${animate && motion ? "svg" : "png"}`}
+        alt=""
+        width={size}
+        height={size}
+        className="block w-full h-auto rounded-full"
+      />
+    </picture>
   );
 }

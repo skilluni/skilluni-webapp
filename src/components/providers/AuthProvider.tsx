@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { User } from "@supabase/supabase-js";
 import { supabase } from "../../lib/supabase";
+import { resolveAvatarId, type AvatarId } from "../../lib/avatars";
 import { useRouter, usePathname } from "next/navigation";
 
 export interface Profile {
@@ -16,7 +17,7 @@ export interface Profile {
   class: string | null;
   school_name: string | null;
   university_name: string | null;
-  avatar_id: string;
+  avatar_id: AvatarId;
   created_at: string;
   updated_at: string;
 }
@@ -40,7 +41,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const fetchProfile = async (userId: string) => {
+  const fetchProfile = async (account: User) => {
+    const userId = account.id;
     try {
       const { data, error } = await supabase
         .from("profiles")
@@ -53,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error("Error fetching user profile:", error.message);
         setProfile(null);
       } else {
-        setProfile(data as Profile);
+        setProfile({ ...data, avatar_id: resolveAvatarId(data.avatar_id, account.user_metadata?.avatar_id) });
       }
     } catch (err) {
       if (activeId.current !== userId) return;
@@ -64,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = async () => {
     if (user) {
-      await fetchProfile(user.id);
+      await fetchProfile(user);
     }
   };
 
@@ -89,13 +91,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         activeId.current = id;
         setUser(session?.user ?? null);
-        if (!id) {
+        if (!session?.user) {
           setLoading(false);
           return;
         }
         // Wait for the SDK's auth lock to be released before querying the profile.
         timer = setTimeout(() => {
-          void fetchProfile(id).finally(() => {
+          void fetchProfile(session.user).finally(() => {
             if (activeId.current === id) setLoading(false);
           });
         }, 0);

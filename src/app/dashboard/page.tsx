@@ -7,7 +7,6 @@ import { supabase } from "../../lib/supabase";
 import DashboardShell from "../../components/dashboard/DashboardShell";
 import type { DashboardCourse, DashboardStats, Enrollment, LectureProgress } from "../../types/dashboard";
 import type { DbCourse } from "../../lib/db";
-import type { Profile } from "../../components/providers/AuthProvider";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -143,14 +142,6 @@ export default function DashboardPage() {
     router.push("/");
   };
 
-  const handleProfileUpdate = useCallback(
-    (updated: Partial<Profile>) => {
-      // Trigger re-fetch of profile in AuthProvider
-      refreshProfile();
-    },
-    [refreshProfile]
-  );
-
   const handleUnenroll = useCallback(
     async (courseId: string) => {
       if (!token) return;
@@ -218,7 +209,7 @@ export default function DashboardPage() {
       stats={stats}
       token={token}
       onSignOut={handleSignOut}
-      onProfileUpdate={handleProfileUpdate}
+      onProfileUpdate={refreshProfile}
       onUnenroll={handleUnenroll}
     />
   );

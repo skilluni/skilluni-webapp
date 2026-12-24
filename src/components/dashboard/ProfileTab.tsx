@@ -3,20 +3,24 @@
 import { supabase } from "../../lib/supabase";
 import { validPassword } from "../../lib/validation";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { PROFILE } from "../../constants/dashboard";
+import AvatarPicker from "./AvatarPicker";
 import type { Profile } from "../../components/providers/AuthProvider";
 
 type ProfileTabProps = {
   profile: Profile;
   token: string;
-  onProfileUpdate: (updated: Partial<Profile>) => void;
+  onProfileUpdate: () => Promise<void>;
   onSignOut: () => void;
 };
 
 export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut }: ProfileTabProps) {
   // Profile information states
   const [name, setName] = useState(profile.name || "");
+  const [avatarDraft, setAvatarDraft] = useState<Profile["avatar_id"] | null>(null);
+  const [avatarSaveState, setAvatarSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [institution, setInstitution] = useState<"School" | "University" | "Independent">(profile.institution || "Independent");
   const [boardOfStudy, setBoardOfStudy] = useState(profile.board_of_study || "ICSE");
   const [schoolClass, setSchoolClass] = useState(profile.class || "Class 10");
@@ -41,15 +45,37 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
   const [passwordErrorMsg, setPasswordErrorMsg] = useState<string | null>(null);
   const [passwordSuccessMsg, setPasswordSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    setName(profile.name || "");
-    setInstitution(profile.institution || "Independent");
-    setBoardOfStudy(profile.board_of_study || "ICSE");
-    setSchoolClass(profile.class || "Class 10");
-    setSchoolName(profile.school_name || "");
-    setUniversityName(profile.university_name || "");
-    setCourse(profile.course || "");
-  }, [profile]);
+  const saving = saveState === "saving" || avatarSaveState === "saving";
+
+  const saveProfile = async (payload: Partial<Profile>, avatarOnly = false) => {
+    const setStatus = avatarOnly ? setAvatarSaveState : setSaveState;
+    const setError = avatarOnly ? setAvatarError : setErrorMsg;
+    setStatus("saving");
+    setError(null);
+    try {
+      const res = await fetch("/api/dashboard/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setError(errData.error || "Failed to update profile.");
+        setStatus("idle");
+        return;
+      }
+      await onProfileUpdate();
+      if (avatarOnly) setAvatarDraft(null);
+      setStatus("saved");
+      setTimeout(() => setStatus(current => current === "saved" ? "idle" : current), 2000);
+    } catch {
+      setError("An unexpected network error occurred.");
+      setStatus("idle");
+    }
+  };
 
   const handleSave = async () => {
     setErrorMsg(null);
@@ -60,7 +86,7 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
       return;
     }
 
-    const payload: Record<string, unknown> = {
+    const payload: Partial<Profile> = {
       name: cleanName,
       institution,
     };
@@ -96,32 +122,7 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
       payload.course = null;
     }
 
-    setSaveState("saving");
-
-    try {
-      const res = await fetch("/api/dashboard/profile", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        const updated = await res.json();
-        onProfileUpdate(updated);
-        setSaveState("saved");
-        setTimeout(() => setSaveState("idle"), 2000);
-      } else {
-        const errData = await res.json().catch(() => ({}));
-        setErrorMsg(errData.error || "Failed to update profile.");
-        setSaveState("idle");
-      }
-    } catch {
-      setErrorMsg("An unexpected network error occurred.");
-      setSaveState("idle");
-    }
+    await saveProfile(payload);
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -261,6 +262,30 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
           {PROFILE.subtitle}
         </p>
       </div>
+
+      <section className="p-6 bg-surface-1 border border-hairline rounded-[var(--radius-xl)]">
+        <AvatarPicker
+          value={avatarDraft ?? profile.avatar_id}
+          onChange={(id) => {
+            setAvatarDraft(id);
+            setAvatarError(null);
+            setAvatarSaveState("idle");
+          }}
+          disabled={saving}
+        />
+        {avatarError && <p role="alert" className="text-caption text-rose-400 mt-5">{avatarError}</p>}
+        <div className="mt-6 flex justify-end">
+          <button
+            type="button"
+            aria-live="polite"
+            disabled={saving || !avatarDraft || avatarDraft === profile.avatar_id}
+            onClick={() => avatarDraft && saveProfile({ avatar_id: avatarDraft }, true)}
+            className="rounded-full text-button bg-white text-black h-10 px-6 cursor-pointer disabled:cursor-default disabled:opacity-60"
+          >
+            {avatarSaveState === "saving" ? PROFILE.savingLabel : avatarSaveState === "saved" ? PROFILE.savedLabel : "Save Avatar"}
+          </button>
+        </div>
+      </section>
 
       {/* Account Information */}
       <div
@@ -430,7 +455,7 @@ export default function ProfileTab({ profile, token, onProfileUpdate, onSignOut 
         <div className="mt-6 flex justify-end">
           <button
             onClick={handleSave}
-            disabled={saveState === "saving"}
+            disabled={saving}
             className="inline-flex items-center justify-center text-button transition-all duration-200 active:scale-[0.97] rounded-[100px] h-10 px-6 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             style={{
               background: saveState === "saved" ? "var(--color-success)" : "var(--color-primary)",

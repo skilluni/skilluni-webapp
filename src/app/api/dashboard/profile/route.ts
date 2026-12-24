@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAvatarId, resolveAvatarId } from "../../../../lib/avatars";
 import { createServerAuth } from "../../../../lib/serverAuth";
 import { limitNetwork, limitSubject } from "../../../../lib/rateLimit";
 import { createClient } from "@supabase/supabase-js";
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
     console.error("GET profile database error:", error);
     return NextResponse.json({ error: "Failed to fetch profile" }, { status: 500 });
   }
-  return NextResponse.json(data);
+  return NextResponse.json({ ...data, avatar_id: resolveAvatarId(data.avatar_id, user.user_metadata?.avatar_id) });
 }
 
 // PATCH — update profile fields
@@ -47,6 +48,10 @@ export async function PATCH(req: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       Object.values(body).some(v => v !== null && (typeof v !== "string" || v.length > 200))) {
     return NextResponse.json({ error: "Invalid profile fields" }, { status: 400 });
+  }
+
+  if (body.avatar_id !== undefined && !isAvatarId(body.avatar_id)) {
+    return NextResponse.json({ error: "Choose a valid avatar." }, { status: 400 });
   }
 
   // Validate name if provided
@@ -73,7 +78,9 @@ export async function PATCH(req: Request) {
   if (readError || !currentProfile) {
     return NextResponse.json({ error: "Could not load your profile." }, { status: 503 });
   }
-  const effectiveInstitution = body.institution ?? currentProfile.institution;
+  // An avatar-only edit must also work for learners with incomplete academic details.
+  const avatarOnly = body.avatar_id !== undefined && Object.keys(body).length === 1;
+  const effectiveInstitution = avatarOnly ? null : body.institution ?? currentProfile.institution;
 
   const update: Record<string, unknown> = {};
 
@@ -138,7 +145,7 @@ export async function PATCH(req: Request) {
     console.error("PATCH profile database error:", error);
     return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });
   }
-  return NextResponse.json(data);
+  return NextResponse.json({ ...data, avatar_id: resolveAvatarId(data.avatar_id, user.user_metadata?.avatar_id) });
 }
 
 // DELETE — delete account and all associated user data

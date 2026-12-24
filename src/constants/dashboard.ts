@@ -1,14 +1,4 @@
-import type { AvatarDef, DashboardTab } from "../types/dashboard";
-
-// ─── Avatars ─────────────────────────────────────────────────────────────────
-
-export const AVATARS: AvatarDef[] = [
-  { id: "avatar-1", label: "Prism",    color: "#6a4cf5" },
-  { id: "avatar-2", label: "Nova",     color: "#d44df0" },
-  { id: "avatar-3", label: "Ember",    color: "#ff7a3d" },
-  { id: "avatar-4", label: "Coral",    color: "#ff5577" },
-  { id: "avatar-5", label: "Sky",      color: "#0099ff" },
-];
+import type { DashboardTab } from "../types/dashboard";
 
 // ─── Tab Definitions ─────────────────────────────────────────────────────────
 

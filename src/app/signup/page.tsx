@@ -1,6 +1,8 @@
 "use client";
 
 import SkillUniLogo from "../../components/ui/SkillUniLogo";
+import AvatarPicker from "../../components/dashboard/AvatarPicker";
+import { DEFAULT_AVATAR, type AvatarId } from "../../lib/avatars";
 
 import { validPassword, validUsername } from "../../lib/validation";
 
@@ -77,6 +79,7 @@ export default function SignUp() {
 
   // Form fields
   const [name, setName] = useState("");
+  const [avatarId, setAvatarId] = useState<AvatarId>(DEFAULT_AVATAR);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -174,6 +177,7 @@ export default function SignUp() {
         password,
         username: username.trim().toLowerCase(),
         name: name.trim(),
+        avatar_id: avatarId,
         institution,
         board_of_study: institution === "School" ? boardOfStudy : null,
         class: institution === "School" ? schoolClass : null,
@@ -415,6 +419,8 @@ export default function SignUp() {
                   className="w-full bg-surface-2 text-ink text-body p-[10px_14px] rounded-md border border-hairline hover:border-white/40 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white transition-colors placeholder:text-neutral-700"
                 />
               </div>
+
+              <AvatarPicker compact value={avatarId} onChange={setAvatarId} disabled={formLoading} />
 
               {/* Selective Chips */}
               <div className="space-y-3">

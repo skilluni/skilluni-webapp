@@ -50,7 +50,11 @@ function fixture() {
       return state.wrong ? fail : ok({ user, session });
     },
     setSession: async () => ok({ user, session }),
-    signUp: async () => { state.authCalls.push("signup"); return state.fail ? fail : ok({ user, session: null }); },
+    signUp: async ({ options }) => {
+      state.authCalls.push("signup");
+      state.signupMetadata = options.data;
+      return state.fail ? fail : ok({ user, session: null });
+    },
     resetPasswordForEmail: async () => { state.authCalls.push("recover"); return state.fail ? fail : ok({}); },
     verifyOtp: async args => { state.authCalls.push(args.type); return state.fail ? fail : ok({ session }); },
     signOut: async () => ok({}),
@@ -88,7 +92,7 @@ function fixture() {
         if (state.fail) return fail;
         if (table === "lectures") return ok(state.mismatch ? null : { id: "lesson", code_files: [state.file] });
         if (table === "enrollments") return ok(state.enrolled ? { id: "enrolled" } : null);
-        return ok(op.update || { institution: "School", school_name: "School", id: uuid });
+        return ok(op.update || { institution: "School", school_name: state.incomplete ? null : "School", id: uuid, avatar_id: state.avatarId ?? "avatar_1" });
       };
       const chain = {
         select: () => chain, eq: (key, value) => { op.where.push([key,value]); return chain; },
@@ -129,7 +133,7 @@ function fixture() {
     }, { filename: file });
     return exports;
   };
-  for (const id of ["validation","serverAuth","getAppOrigin","rateLimit","adminAuth","recovery"]) {
+  for (const id of ["avatars","validation","serverAuth","getAppOrigin","rateLimit","adminAuth","recovery"]) {
     mocks[id] = load("src/lib/" + id + ".ts");
   }
   const handler = path => load("src/app/api/" + path + "/route.ts");
@@ -270,6 +274,7 @@ for (const [path, methods] of [
   }
   check(state.authCalls.length,0,"server blocks before signup");
   check((await signup(req(details))).status,200,"signup");
+  check(state.signupMetadata.avatar_id,"m01-finn","signup default");
   state.fail = true;
   const failed = await signup(req(details));
   check(failed.ok,false,"profile trigger failure");
@@ -289,6 +294,42 @@ for (const [path, methods] of [
   check(changed.status,200,"password change");
   check((await changed.json()).session.refresh_token, "fixture", "retain replacement session");
   check(changed.headers.get("cache-control"), "no-store", "session response stays private");
+}
+{
+  const { handler, state, mocks } = fixture();
+  const { AVATARS } = mocks.avatars;
+  check(new Set(AVATARS.map(a => a.id)).size,12,"distinct avatars");
+  for (const group of ["Male","Female"]) {
+    check(AVATARS.filter(a => a.group === group).length,6,group + " avatar count");
+  }
+  for (const { id, background } of AVATARS) {
+    const svg = read("public/avatars/" + id + ".svg");
+    check(svg.includes("<animate"),true,"animated " + id);
+    check(background,svg.match(/<rect\b[^>]*\bfill="(#[a-f0-9]{6})"/i)?.[1],"banner matches " + id);
+    check(readFileSync(new URL("../public/avatars/" + id + ".png", import.meta.url)).toString("ascii",1,4),"PNG","still " + id);
+  }
+  const signup = handler("auth/signup").POST;
+  const profile = handler("dashboard/profile");
+  const details = { username:"student", name:"Student", email:state.user.email, password:"Fixture123" };
+  for (const avatar_id of [null,"avatar_1","../other","https://example.invalid/image.svg"]) {
+    check((await signup(req({...details,avatar_id}))).status,400,"reject invalid signup avatar");
+    check((await profile.PATCH(req({avatar_id},true))).status,400,"reject invalid profile avatar");
+  }
+  check(state.selects.length,0,"no profile writes for invalid avatar");
+  check(state.authCalls.length,0,"no signups for invalid avatar");
+  const getAvatar = async () => (await (await profile.GET(req({},true))).json()).avatar_id;
+  check(await getAvatar(),"m01-finn","legacy profile fallback");
+  check((await signup(req({...details,avatar_id:"f04-noor"}))).status,200,"signup with avatar");
+  state.user.user_metadata = state.signupMetadata;
+  check(await getAvatar(),"f04-noor","signup choice survives confirmation");
+  state.incomplete = true;
+  const saved = await profile.PATCH(req({avatar_id:"m03-kai"},true));
+  check((await saved.json()).avatar_id,"m03-kai","avatar saved even with incomplete school details");
+  const edit = state.selects.at(-1);
+  check(edit.where,[["id",uuid]],"edit own avatar only");
+  check(Object.keys(edit.update).sort(),["avatar_id","updated_at"],"avatar only edit");
+  state.avatarId = edit.update.avatar_id;
+  check(await getAvatar(),"m03-kai","saved avatar supersedes signup choice");
 }
 {
   const { handler, state } = fixture();

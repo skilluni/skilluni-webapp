@@ -1,16 +1,5 @@
 import type { DbCourse } from "../lib/db";
 
-// ─── Avatar System ───────────────────────────────────────────────────────────
-
-export type AvatarId = "avatar-1" | "avatar-2" | "avatar-3" | "avatar-4" | "avatar-5";
-
-export type AvatarDef = {
-  id: AvatarId;
-  label: string;
-  /** Accent color from the brand palette */
-  color: string;
-};
-
 // ─── Dashboard Tabs ──────────────────────────────────────────────────────────
 
 export type DashboardTab = "overview" | "courses" | "profile";

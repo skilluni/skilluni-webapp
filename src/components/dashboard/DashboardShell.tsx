@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import type { DashboardTab } from "../../types/dashboard";
 import type { DashboardCourse, DashboardStats } from "../../types/dashboard";
 import type { Profile } from "../../components/providers/AuthProvider";
@@ -15,11 +16,9 @@ type DashboardShellProps = {
   stats: DashboardStats;
   token: string;
   onSignOut: () => void;
-  onProfileUpdate: (updated: Partial<Profile>) => void;
+  onProfileUpdate: () => Promise<void>;
   onUnenroll?: (courseId: string) => void | Promise<void>;
 };
-
-const VALID_TABS: DashboardTab[] = ["overview", "courses", "profile"];
 
 export default function DashboardShell({
   profile,
@@ -30,19 +29,10 @@ export default function DashboardShell({
   onProfileUpdate,
   onUnenroll,
 }: DashboardShellProps) {
-  const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
-
-  // Read tab from URL on mount
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const tab = params.get("tab") as DashboardTab;
-    if (tab && VALID_TABS.includes(tab)) {
-      setActiveTab(tab);
-    }
-  }, []);
+  const tab = useSearchParams().get("tab");
+  const activeTab = tab === "courses" || tab === "profile" ? tab : "overview";
 
   const handleTabChange = useCallback((tab: DashboardTab) => {
-    setActiveTab(tab);
     // Update URL without full navigation
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
@@ -58,6 +48,7 @@ export default function DashboardShell({
         onTabChange={handleTabChange}
         userName={profile.name}
         username={profile.username}
+        avatarId={profile.avatar_id}
         onSignOut={onSignOut}
       />
 
@@ -66,6 +57,7 @@ export default function DashboardShell({
         {activeTab === "overview" && (
           <OverviewTab
             userName={profile.name}
+            avatarId={profile.avatar_id}
             stats={stats}
             courses={courses}
           />
@@ -75,6 +67,7 @@ export default function DashboardShell({
         )}
         {activeTab === "profile" && (
           <ProfileTab
+            key={profile.id}
             profile={profile}
             token={token}
             onProfileUpdate={onProfileUpdate}
