@@ -3,6 +3,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { HOME } from "../../constants/home";
 import ButtonLink from "../ui/ButtonLink";
+import { SkillUniMark } from "../ui/SkillUniLogo";
 import { useAuth } from "../providers/AuthProvider";
 import { gsap, registerGsapPlugins } from "../../lib/gsap";
 
@@ -281,8 +282,10 @@ export default function Hero() {
         minHeight: "100vh",
       }}
     >
+      <SkillUniMark className="pointer-events-none absolute top-1/2 left-1/2 size-[min(155vw,94vh,960px)] -translate-1/2 opacity-10 select-none" />
       <div
         style={{
+          position: "relative",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",

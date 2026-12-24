@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import SkillUniLogo from "../../components/ui/SkillUniLogo";
 import type { DbCourse, DbChapter, DbLecture } from "../../lib/db";
 
 export default function AdminDashboard() {
@@ -613,14 +614,8 @@ export default function AdminDashboard() {
 
         <div className="w-full max-w-[420px] p-8 rounded-2xl border border-[#262626] bg-[#141414] shadow-2xl relative z-10 space-y-6">
           <div className="text-center space-y-2">
-            <span className="inline-flex items-center justify-center w-12 h-12 rounded-full border border-[#262626] bg-[#1c1c1c] text-[#0099ff] animate-bounce-slow">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-            </span>
             <h1 className="text-2xl font-extrabold tracking-tight">
-              SkillUni Workspace Lock
+              <SkillUniLogo stacked />
             </h1>
             <p className="text-xs text-[#999999]">
               {mfa ? "Enter the six-digit code from your authenticator app." : "Sign in with your administrator account."}
@@ -1047,8 +1042,8 @@ export default function AdminDashboard() {
             <span className="text-caption uppercase tracking-[0.2em] font-medium text-[#999999]">
               Developer Workspace
             </span>
-            <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight">
-              SkillUni Admin
+            <h1 className="flex items-center gap-2 text-3xl md:text-5xl font-extrabold tracking-tight">
+              <SkillUniLogo /> Admin
             </h1>
           </div>
           {/* Tab Selector */}

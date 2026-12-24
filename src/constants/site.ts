@@ -6,7 +6,7 @@ export const SITE = {
     "Founded in August 2024 with the mission to provide free, high-quality computer science education to students worldwide. SkillUni is a platform that helps students learn programming, data structures, algorithms, and other computer science concepts through interactive lessons, quizzes, and projects.",
   youtube: "https://youtube.com/@skilluni",
   reddit: "https://www.reddit.com/user/skilluni/",
-  email: "logiclantern313@gmail.com",
+  email: "skillunibyabbas@gmail.com",
 };
 
 export const HEADER = {

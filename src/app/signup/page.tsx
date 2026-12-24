@@ -1,5 +1,7 @@
 "use client";
 
+import SkillUniLogo from "../../components/ui/SkillUniLogo";
+
 import { validPassword, validUsername } from "../../lib/validation";
 
 import React, { useState, useEffect } from "react";
@@ -280,7 +282,7 @@ export default function SignUp() {
             data-cursor="link"
             data-cursor-text="GO"
           >
-            SkillUni
+            <SkillUniLogo />
           </Link>
         </div>
 
@@ -698,10 +700,10 @@ export default function SignUp() {
           </svg>
         </div>
 
-        {/* Centered Big & Bold "SkillUni" Text */}
+        {/* Brand panel */}
         <div className="relative z-10 text-center animate-fade-in-up">
           <h1 className="text-white font-bold text-6xl md:text-7xl lg:text-8xl tracking-tight drop-shadow-[0_10px_35px_rgba(0,0,0,0.3)]">
-            SkillUni
+            <SkillUniLogo stacked />
           </h1>
           <p className="text-white/80 text-body-lg font-medium mt-4 tracking-wide">
             Master Tech. Build the Future.

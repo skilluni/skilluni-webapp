@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FOOTER, SITE } from "../../constants/site";
+import SkillUniLogo from "../ui/SkillUniLogo";
 
 export default function Footer() {
   return (
@@ -15,17 +16,12 @@ export default function Footer() {
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-8 pb-16">
           {/* Left Block: Brand, History, and Speciality (5 Columns) */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/"
-                className="text-display-md text-white font-semibold tracking-tight hover:opacity-90 transition"
-              >
-                {SITE.name}
-              </Link>
-              <span className="text-micro font-medium uppercase tracking-[0.15em] px-2.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/10">
-                Free Forever
-              </span>
-            </div>
+            <Link
+              href="/"
+              className="block w-fit text-display-md text-white font-semibold tracking-tight hover:opacity-90 transition"
+            >
+              <SkillUniLogo />
+            </Link>
 
             {/* Comprehensive History & Speciality Paragraph */}
             <p className="text-body text-ink-muted leading-relaxed font-sans pr-0 lg:pr-6">

@@ -19,7 +19,7 @@ export default async function Home() {
     { label: "Subscribers", value: youtubeStats.subscribers },
     { label: "Total Views", value: youtubeStats.views },
     { label: "Video Lessons", value: youtubeStats.videos },
-    { label: "Pricing", value: "Free" },
+    { label: "Pricing", value: "LOVE" },
   ];
 
   const dbTestimonials = testimonialsRes.data || [];

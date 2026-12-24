@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { HEADER, SITE } from "../../constants/site";
 import { NAV_LINKS } from "../../constants/nav";
 import ButtonLink from "../ui/ButtonLink";
+import SkillUniLogo from "../ui/SkillUniLogo";
 import { useAuth } from "../../components/providers/AuthProvider";
 import AvatarDisplay from "../dashboard/AvatarDisplay";
 import type { AvatarId } from "../../types/dashboard";
@@ -33,7 +34,7 @@ export default function Navbar() {
           data-cursor="link"
           data-cursor-text="GO"
         >
-          {SITE.name}
+          <SkillUniLogo />
         </Link>
 
         {/* Desktop Nav */}
